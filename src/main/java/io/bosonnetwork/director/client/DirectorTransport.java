@@ -37,7 +37,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JavaType;
 import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
-import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
@@ -162,18 +161,23 @@ final class DirectorTransport {
 	<T> CompletableFuture<T> deliver(Future<T> result) {
 		Executor executor = callbackExecutor;
 		if (executor == null)
-			return ContextualFuture.of(result);
+			return ContextualFuture.ofCaller(vertx, result);
 
-		Promise<T> promise = Promise.promise();
+		CompletableFuture<T> future = new CompletableFuture<>();
 		result.onComplete(ar -> {
 			try {
-				executor.execute(() -> promise.handle(ar));
+				executor.execute(() -> {
+					if (ar.succeeded())
+						future.complete(ar.result());
+					else
+						future.completeExceptionally(ar.cause());
+				});
 			} catch (RuntimeException e) {
 				// A rejecting executor (shut down) still must not leave the caller waiting forever.
-				promise.tryFail(e);
+				future.completeExceptionally(e);
 			}
 		});
-		return ContextualFuture.of(promise.future());
+		return future;
 	}
 
 	Future<Void> close() {

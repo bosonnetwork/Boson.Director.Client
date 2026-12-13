@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -148,6 +149,18 @@ public class DirectorGuestTests {
 			String onFailure = unreachable.getProviders().handle((p, e) -> Thread.currentThread().getName())
 					.get(30, TimeUnit.SECONDS);
 			assertEquals("app-callbacks", onFailure);
+
+			// Calling from a Vert.x context still honours the configured callback executor.
+			CompletableFuture<String> fromVertx = new CompletableFuture<>();
+			vertx.getOrCreateContext().runOnContext(v -> answering.getProviders()
+					.thenApply(p -> Thread.currentThread().getName())
+					.whenComplete((name, err) -> {
+						if (err != null)
+							fromVertx.completeExceptionally(err);
+						else
+							fromVertx.complete(name);
+					}));
+			assertEquals("app-callbacks", fromVertx.get(30, TimeUnit.SECONDS));
 
 			// Without one, the stages run on Vert.x, where the answer arrives.
 			DirectorGuest plain = DirectorGuest.builder().vertx(vertx)
