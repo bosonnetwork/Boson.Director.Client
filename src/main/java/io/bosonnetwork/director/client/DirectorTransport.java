@@ -57,6 +57,7 @@ import io.bosonnetwork.json.Json;
 import io.bosonnetwork.utils.Base58;
 import io.bosonnetwork.utils.Hex;
 import io.bosonnetwork.vertx.ContextualFuture;
+import io.bosonnetwork.vertx.VertxContext;
 import io.bosonnetwork.web.HttpDate;
 import io.bosonnetwork.web.PaginatedResult;
 import io.bosonnetwork.web.client.AccessTokenSource;
@@ -313,8 +314,8 @@ final class DirectorTransport {
 
 		// The body is read whatever the status: an error's explanation is in it, and a response left
 		// unread would keep its connection out of the pool. Issued from a Vert.x thread, where the host
-		// lookup may block: see ContextualFuture.callOnVertxThread.
-		return ContextualFuture.callOnVertxThread(vertx, () -> httpClient.request(request)
+		// lookup may block: see VertxContext.onVertxThread.
+		return VertxContext.onVertxThread(vertx, () -> httpClient.request(request)
 				.compose(req -> body != null ? req.send(body) : req.send())
 				.compose(res -> res.body().map(content -> new Response(res.statusCode(), res.headers(), content))));
 	}
